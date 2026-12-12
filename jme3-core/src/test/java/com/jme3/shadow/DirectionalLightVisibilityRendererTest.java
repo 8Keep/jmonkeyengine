@@ -409,6 +409,25 @@ class DirectionalLightVisibilityRendererTest {
     }
 
     @Test
+    void fittedCascadeIncludesCasterOutsideTheInitialLightFrustum() {
+        DirectionalLightVisibilityRenderer renderer = newRenderer();
+        renderer.setLight(new DirectionalLight(new Vector3f(-1f, -2f, -3f).normalizeLocal()));
+        ViewPort view = casterViewPort(receiverMaterial());
+        renderer.initialize(renderManager(EnumSet.of(Caps.GLSL150)), view);
+        renderer.updateShadowCams(view.getCamera());
+
+        renderer.getOccludersToRender(0, renderer.shadowMapOccluders);
+        assertEquals(1, renderer.shadowMapOccluders.size());
+        Geometry caster = renderer.shadowMapOccluders.get(0);
+        Camera cascade = renderer.getShadowCam(0);
+        assertTrue(cascade.contains(caster.getWorldBound()) != Camera.FrustumIntersect.Outside);
+
+        cascade.setProjectionMatrix(null);
+        assertEquals(Camera.FrustumIntersect.Outside, cascade.contains(caster.getWorldBound()));
+        renderer.cleanup();
+    }
+
+    @Test
     void enablesReceiversWhenCastersExistBeforeTheShadowQueueConsumesThem() {
         DirectionalLightVisibilityRenderer renderer = newRenderer();
         renderer.setLight(new DirectionalLight(new Vector3f(-1f, -2f, -3f).normalizeLocal()));

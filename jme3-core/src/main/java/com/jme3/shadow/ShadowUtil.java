@@ -351,7 +351,7 @@ public class ShadowUtil {
         result.set(cropMatrix);
         result.multLocal(projMatrix);
 
-        shadowCam.setProjectionMatrix(result);
+        shadowCam.setProjectionMatrixForRenderingAndCulling(result);
         vars.release();
     }
 
@@ -625,7 +625,7 @@ public class ShadowUtil {
         result.set(cropMatrix);
         result.multLocal(projMatrix);
 
-        shadowCam.setProjectionMatrix(result);
+        shadowCam.setProjectionMatrixForRenderingAndCulling(result);
         vars.release();
     }
 
