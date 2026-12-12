@@ -1283,17 +1283,17 @@ public class Camera implements Savable, Cloneable {
         if (cullWithProjectionMatrix) {
             // Each clip inequality w +/- x, y or z >= 0 gives one inward-facing plane.
             Matrix4f m = viewProjectionMatrix;
-            setClipPlaneCoefficients(LEFT_PLANE,   m.m30 + m.m00, m.m31 + m.m01, m.m32 + m.m02, m.m33 + m.m03);
-            setClipPlaneCoefficients(RIGHT_PLANE,  m.m30 - m.m00, m.m31 - m.m01, m.m32 - m.m02, m.m33 - m.m03);
-            setClipPlaneCoefficients(BOTTOM_PLANE, m.m30 + m.m10, m.m31 + m.m11, m.m32 + m.m12, m.m33 + m.m13);
-            setClipPlaneCoefficients(TOP_PLANE,    m.m30 - m.m10, m.m31 - m.m11, m.m32 - m.m12, m.m33 - m.m13);
-            setClipPlaneCoefficients(NEAR_PLANE,   m.m30 + m.m20, m.m31 + m.m21, m.m32 + m.m22, m.m33 + m.m23);
-            setClipPlaneCoefficients(FAR_PLANE,    m.m30 - m.m20, m.m31 - m.m21, m.m32 - m.m22, m.m33 - m.m23);
+            setFrustumPlane(LEFT_PLANE,   m.m30 + m.m00, m.m31 + m.m01, m.m32 + m.m02, m.m33 + m.m03);
+            setFrustumPlane(RIGHT_PLANE,  m.m30 - m.m00, m.m31 - m.m01, m.m32 - m.m02, m.m33 - m.m03);
+            setFrustumPlane(BOTTOM_PLANE, m.m30 + m.m10, m.m31 + m.m11, m.m32 + m.m12, m.m33 + m.m13);
+            setFrustumPlane(TOP_PLANE,    m.m30 - m.m10, m.m31 - m.m11, m.m32 - m.m12, m.m33 - m.m13);
+            setFrustumPlane(NEAR_PLANE,   m.m30 + m.m20, m.m31 + m.m21, m.m32 + m.m22, m.m33 + m.m23);
+            setFrustumPlane(FAR_PLANE,    m.m30 - m.m20, m.m31 - m.m21, m.m32 - m.m22, m.m33 - m.m23);
             planeState = 0;
         }
     }
 
-    private void setClipPlaneCoefficients(int index, float a, float b, float c, float d) {
+    private void setFrustumPlane(int index, float a, float b, float c, float d) {
         // Normalize so that distances and bounding-sphere radii use world units.
         double length = Math.sqrt((double) a * a + (double) b * b + (double) c * c);
         Plane plane = worldPlane[index];
