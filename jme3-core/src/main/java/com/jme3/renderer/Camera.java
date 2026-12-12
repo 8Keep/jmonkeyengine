@@ -228,6 +228,7 @@ public class Camera implements Savable, Cloneable {
      */
     protected Matrix4f projectionMatrixOverride = new Matrix4f();
     private boolean overrideProjection;
+    private boolean cullWithProjectionMatrix;
     /**
      * Transforms world space into eye space.
      */
@@ -375,6 +376,7 @@ public class Camera implements Savable, Cloneable {
 
         this.parallelProjection = cam.parallelProjection;
         this.overrideProjection = cam.overrideProjection;
+        this.cullWithProjectionMatrix = cam.cullWithProjectionMatrix;
         this.projectionMatrixOverride.set(cam.projectionMatrixOverride);
 
         this.viewMatrix.set(cam.viewMatrix);
@@ -1208,14 +1210,34 @@ public class Camera implements Savable, Cloneable {
     }
 
     /**
-     * Overrides the projection matrix used by the camera. Will
-     * use the matrix for computing the view projection matrix as well.
-     * Use null argument to return to normal functionality.
+     * Overrides the projection used for rendering. Frustum culling uses the
+     * camera's configured frustum. Pass null to restore the configured projection.
      *
      * @param projMatrix the desired projection matrix (unaffected) or null
      *     to cease the override
+     * @see #setProjectionMatrixForRenderingAndCulling(Matrix4f)
      */
     public void setProjectionMatrix(Matrix4f projMatrix) {
+        setProjectionMatrix(projMatrix, false);
+    }
+
+    /**
+     * Overrides the projection used for both rendering and frustum culling.
+     * The camera derives its world-space culling planes from the resulting
+     * view-projection matrix. Its configured frustum values are preserved.
+     * An infinite far plane has a zero normal and never rejects a bound.
+     *
+     * @param projMatrix the eye-to-clip projection, using the OpenGL clip
+     *     volume (-w to w on each axis), or null to restore the configured frustum
+     * @see #setProjectionMatrix(Matrix4f)
+     */
+    public void setProjectionMatrixForRenderingAndCulling(Matrix4f projMatrix) {
+        setProjectionMatrix(projMatrix, true);
+    }
+
+    private void setProjectionMatrix(Matrix4f projMatrix, boolean useForCulling) {
+        boolean wasCullingWithMatrix = cullWithProjectionMatrix;
+        cullWithProjectionMatrix = projMatrix != null && useForCulling;
         if (projMatrix == null) {
             overrideProjection = false;
             projectionMatrixOverride.loadIdentity();
@@ -1223,7 +1245,13 @@ public class Camera implements Savable, Cloneable {
             overrideProjection = true;
             projectionMatrixOverride.set(projMatrix);
         }
-        updateViewProjection();
+
+        if (wasCullingWithMatrix && !cullWithProjectionMatrix) {
+            planeState = 0;
+            onFrameChange(); // Restore culling planes from the configured frustum.
+        } else {
+            updateViewProjection();
+        }
     }
 
     /**
@@ -1249,8 +1277,34 @@ public class Camera implements Savable, Cloneable {
         if (overrideProjection) {
             viewProjectionMatrix.set(projectionMatrixOverride).multLocal(viewMatrix);
         } else {
-            //viewProjectionMatrix.set(viewMatrix).multLocal(projectionMatrix);
             viewProjectionMatrix.set(projectionMatrix).multLocal(viewMatrix);
+        }
+
+        if (cullWithProjectionMatrix) {
+            // Each clip inequality w +/- x, y or z >= 0 gives one inward-facing plane.
+            Matrix4f m = viewProjectionMatrix;
+            setFrustumPlane(LEFT_PLANE,   m.m30 + m.m00, m.m31 + m.m01, m.m32 + m.m02, m.m33 + m.m03);
+            setFrustumPlane(RIGHT_PLANE,  m.m30 - m.m00, m.m31 - m.m01, m.m32 - m.m02, m.m33 - m.m03);
+            setFrustumPlane(BOTTOM_PLANE, m.m30 + m.m10, m.m31 + m.m11, m.m32 + m.m12, m.m33 + m.m13);
+            setFrustumPlane(TOP_PLANE,    m.m30 - m.m10, m.m31 - m.m11, m.m32 - m.m12, m.m33 - m.m13);
+            setFrustumPlane(NEAR_PLANE,   m.m30 + m.m20, m.m31 + m.m21, m.m32 + m.m22, m.m33 + m.m23);
+            setFrustumPlane(FAR_PLANE,    m.m30 - m.m20, m.m31 - m.m21, m.m32 - m.m22, m.m33 - m.m23);
+            planeState = 0;
+        }
+    }
+
+    private void setFrustumPlane(int index, float a, float b, float c, float d) {
+        // Normalize so that distances and bounding-sphere radii use world units.
+        double length = Math.sqrt((double) a * a + (double) b * b + (double) c * c);
+        Plane plane = worldPlane[index];
+        if (length == 0.0) {
+            // A plane at infinity has a constant clip inequality everywhere.
+            plane.setNormal(0f, 0f, 0f);
+            plane.setConstant(d >= 0f ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY);
+        } else {
+            double scale = 1.0 / length;
+            plane.setNormal((float) (a * scale), (float) (b * scale), (float) (c * scale));
+            plane.setConstant((float) (-d * scale));
         }
     }
 
@@ -1380,6 +1434,16 @@ public class Camera implements Savable, Cloneable {
         Vector3f direction = getDirection(vars.vect2);
         Vector3f up = getUp(vars.vect3);
 
+        if (!cullWithProjectionMatrix) {
+            updateFrustumPlanes(left, direction, up);
+        }
+        viewMatrix.fromFrame(location, direction, up, left);
+        vars.release();
+
+        updateViewProjection();
+    }
+
+    private void updateFrustumPlanes(Vector3f left, Vector3f direction, Vector3f up) {
         float dirDotLocation = direction.dot(location);
 
         // left plane
@@ -1433,13 +1497,6 @@ public class Camera implements Savable, Cloneable {
         // near plane
         worldPlane[NEAR_PLANE].setNormal(direction.x, direction.y, direction.z);
         worldPlane[NEAR_PLANE].setConstant(dirDotLocation + frustumNear);
-
-        viewMatrix.fromFrame(location, direction, up, left);
-
-        vars.release();
-
-//        viewMatrix.transposeLocal();
-        updateViewProjection();
     }
 
     /**
