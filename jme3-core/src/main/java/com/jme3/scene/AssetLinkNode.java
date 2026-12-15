@@ -77,11 +77,16 @@ public class AssetLinkNode extends Node {
     public void cloneFields(Cloner cloner, Object original) {
         super.cloneFields(cloner, original);
 
-        // This is a change in behavior because the old version did not clone
-        // this list... changes to one clone would be reflected in all.
-        // I think that's probably undesirable. -pspeed
         this.assetLoaderKeys = cloner.clone(assetLoaderKeys);
-        this.assetChildren = new HashMap<ModelKey, Spatial>();
+        this.assetChildren = new HashMap<>();
+        AssetLinkNode source = (AssetLinkNode) original;
+        // Reuse the clones of the keys and children. Child order need not match key order.
+        for (Entry<ModelKey, Spatial> entry : source.assetChildren.entrySet()) {
+            Spatial child = entry.getValue();
+            if (child.getParent() == source) {
+                assetChildren.put(cloner.clone(entry.getKey()), cloner.clone(child));
+            }
+        }
     }
 
     /**
