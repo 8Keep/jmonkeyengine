@@ -218,10 +218,7 @@ public class FlyByCamera implements AnalogListener, ActionListener, JoystickConn
         if (enabled == enable) {
             return;
         }
-        if (enabled && !enable) {
-            if (inputManager != null && (!dragToRotate || (dragToRotate && canRotate))) {
-                inputManager.setCursorVisible(true);
-            }
+        if (!enable) {
             unregisterInputMappings();
         }
         enabled = enable;
@@ -262,9 +259,13 @@ public class FlyByCamera implements AnalogListener, ActionListener, JoystickConn
      * @param dragToRotate true to enable, false to disable
      */
     public void setDragToRotate(boolean dragToRotate) {
+        if (this.dragToRotate == dragToRotate) {
+            return;
+        }
         this.dragToRotate = dragToRotate;
-        if (inputManager != null) {
-            inputManager.setCursorVisible(dragToRotate || !isEnabled());
+        canRotate = false;
+        if (inputMappingsRegistered) {
+            inputManager.setCursorVisible(dragToRotate);
         }
     }
 
@@ -373,7 +374,6 @@ public class FlyByCamera implements AnalogListener, ActionListener, JoystickConn
 
         unregisterInputMappings();
         inputManager.removeJoystickConnectionListener(this);
-        inputManager.setCursorVisible(!dragToRotate);
         inputManager = null; // Clear reference
     }
 
@@ -388,6 +388,12 @@ public class FlyByCamera implements AnalogListener, ActionListener, JoystickConn
         }
 
         inputManager.removeListener(this);
+        // Only release a cursor captured by free look or an active drag.
+        if (!dragToRotate || canRotate) {
+            inputManager.setCursorVisible(true);
+        }
+        // The release event may arrive while our input mappings are absent.
+        canRotate = false;
         inputMappingsRegistered = false;
     }
 
