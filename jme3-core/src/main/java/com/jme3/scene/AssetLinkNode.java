@@ -197,9 +197,12 @@ public class AssetLinkNode extends Node {
     public void write(JmeExporter e) throws IOException {
         SafeArrayList<Spatial> childList = children;
         children = new SafeArrayList<>(Spatial.class);
-        super.write(e);
-        OutputCapsule capsule = e.getCapsule(this);
-        capsule.writeSavableArrayList(assetLoaderKeys, "assetLoaderKeyList", null);
-        children = childList;
+        try {
+            super.write(e);
+            OutputCapsule capsule = e.getCapsule(this);
+            capsule.writeSavableArrayList(assetLoaderKeys, "assetLoaderKeyList", null);
+        } finally {
+            children = childList;
+        }
     }
 }

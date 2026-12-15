@@ -34,9 +34,11 @@ package com.jme3.scene;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.ModelKey;
 import com.jme3.asset.plugins.FileLocator;
+import com.jme3.export.JmeExporter;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.export.binary.BinaryLoader;
 import com.jme3.util.clone.Cloner;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -49,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class AssetLinkNodeTest {
     @ParameterizedTest
@@ -109,5 +112,22 @@ class AssetLinkNodeTest {
         assertNotSame(previous, second.getChild(0));
         assertEquals(1, first.getQuantity());
         assertSame(first, first.getChild(0).getParent());
+    }
+
+    @Test
+    void failedExportPreservesTheLiveChildren() {
+        var node = new AssetLinkNode();
+        var child = new Node("live");
+        node.attachLinkedChild(child, new ModelKey("part.j3o") {
+            @Override
+            public void write(JmeExporter exporter) throws IOException {
+                throw new IOException("Cannot export model key");
+            }
+        });
+        var exporter = new BinaryExporter();
+        assertThrows(IOException.class, () -> exporter.save(node, new ByteArrayOutputStream()));
+        assertEquals(1, node.getQuantity());
+        assertSame(child, node.getChild(0));
+        assertSame(node, child.getParent());
     }
 }
