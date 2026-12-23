@@ -428,6 +428,31 @@ class DirectionalLightVisibilityRendererTest {
     }
 
     @Test
+    void restoresSceneFramebufferSizeAfterRenderingShadowMaps() {
+        DirectionalLightVisibilityRenderer renderer = newRenderer();
+        renderer.setLight(new DirectionalLight(new Vector3f(-1f, -2f, -3f).normalizeLocal()));
+        Material material = receiverMaterial();
+        renderer.addReceiver(material);
+        ViewPort scene = casterViewPort(material);
+        scene.setOutputFrameBuffer(new FrameBuffer(480, 360, 1));
+        TrackingRenderer target = new TrackingRenderer() {
+            @Override
+            public EnumSet<Caps> getCaps() {
+                return EnumSet.of(Caps.GLSL150);
+            }
+        };
+        renderer.initialize(new RenderManager(target), scene);
+        renderer.postQueue(scene.getQueue());
+
+        assertEquals(480, target.width);
+        assertEquals(360, target.height);
+        assertEquals(640, scene.getCamera().getWidth());
+        assertEquals(480, scene.getCamera().getHeight());
+        renderer.postFrame(null);
+        renderer.cleanup();
+    }
+
+    @Test
     void enablesReceiversWhenCastersExistBeforeTheShadowQueueConsumesThem() {
         DirectionalLightVisibilityRenderer renderer = newRenderer();
         renderer.setLight(new DirectionalLight(new Vector3f(-1f, -2f, -3f).normalizeLocal()));
@@ -667,6 +692,13 @@ class DirectionalLightVisibilityRendererTest {
     private static class TrackingRenderer extends NullRenderer {
         int deletedFrameBuffers;
         int deletedImages;
+        int width, height;
+
+        @Override
+        public void setViewPort(int x, int y, int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
 
         @Override
         public void deleteFrameBuffer(FrameBuffer frameBuffer) {

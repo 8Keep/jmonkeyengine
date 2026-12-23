@@ -206,7 +206,7 @@ public class BasicShadowRenderer implements SceneProcessor {
         r.setFrameBuffer(viewPort.getOutputFrameBuffer());
 
         renderManager.setForcedMaterial(null);
-        renderManager.setCamera(viewCam, false);
+        renderManager.setCamera(viewCam, false, viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
     }
 
     /**

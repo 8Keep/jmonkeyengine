@@ -481,7 +481,7 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
         r.setFrameBuffer(viewPort.getOutputFrameBuffer());
         renderManager.setForcedMaterial(null);
         renderManager.setForcedTechnique(null);
-        renderManager.setCamera(viewPort.getCamera(), false);
+        renderManager.setCamera(viewPort.getCamera(), false, viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
     }
 
     protected void renderShadowMap(int shadowMapIndex) {
@@ -527,7 +527,7 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
      */
     protected void displayShadowMap(Renderer r) {
         Camera cam = viewPort.getCamera();
-        renderManager.setCamera(cam, true);
+        renderManager.setCamera(cam, true, viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
         int h = cam.getHeight();
         for (int i = 0; i < dispPic.length; i++) {
             dispPic[i].setPosition((128 * i) + (150 + 64 * (i + 1)), h / 20f);
@@ -536,7 +536,7 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
             dispPic[i].updateGeometricState();
             renderManager.renderGeometry(dispPic[i]);
         }
-        renderManager.setCamera(cam, false);
+        renderManager.setCamera(cam, false, viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
     }
 
     /**
@@ -585,7 +585,7 @@ public abstract class AbstractShadowRenderer implements SceneProcessor, Savable,
             //resetting renderManager settings
             renderManager.setForcedTechnique(null);
             renderManager.setForcedMaterial(null);
-            renderManager.setCamera(cam, false);
+            renderManager.setCamera(cam, false, viewPort.getRenderTargetWidth(), viewPort.getRenderTargetHeight());
 
             //clearing the params in case there are some other shadow renderers
             clearMatParams();
