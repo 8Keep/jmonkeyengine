@@ -4,7 +4,12 @@
 // This module is included only for GLSL 1.50 / ES 3.00 feature variants.
 #ifdef DIRECTIONAL_VISIBILITY
 uniform mat4 g_ViewMatrix;
+// Receivers can specialize these two integer parameters in their technique.
+// Keep the uniform fallback for materials that change them without a new shader.
+#ifndef DIRECTIONAL_CASCADE_COUNT
 uniform int m_DirectionalCascadeCount;
+#define DIRECTIONAL_CASCADE_COUNT m_DirectionalCascadeCount
+#endif
 uniform float m_DirectionalShadowMapSize;
 uniform float m_DirectionalShadowBias;
 // Zero for older receiver definitions or when world depth bias is disabled.
@@ -12,7 +17,10 @@ uniform vec4 m_DirectionalShadowCascadeBias;
 uniform float m_DirectionalShadowStrength;
 uniform vec4 m_DirectionalShadowSplits;
 uniform vec2 m_DirectionalShadowFade;
+#ifndef DIRECTIONAL_SHADOW_FILTER_MODE
 uniform int m_DirectionalShadowFilterMode;
+#define DIRECTIONAL_SHADOW_FILTER_MODE m_DirectionalShadowFilterMode
+#endif
 uniform float m_DirectionalCascadeBlendFraction;
 uniform vec4 m_DirectionalCascadeBlendStarts;
 uniform mat4 m_DirectionalLightViewProjectionMatrix0;
@@ -170,7 +178,7 @@ float DirectionalVisibilitySample(
     // Both legacy normalized bias and the per-cascade world contribution are
     // expressed in normalized depth before either comparison kernel runs.
     depth -= comparisonBias;
-    if (m_DirectionalShadowFilterMode == 1) {
+    if (DIRECTIONAL_SHADOW_FILTER_MODE == 1) {
         return DirectionalVisibilitySamplePcf5x5(shadowMap, uv, depth);
     }
     vec2 texel = vec2(1.0 / max(m_DirectionalShadowMapSize, 1.0));
@@ -212,7 +220,7 @@ bool DirectionalVisibilityMatchesLight(vec4 lightData0, vec4 lightData1, vec4 li
 }
 
 float DirectionalVisibilityForPosition(vec3 worldPosition, float positiveViewDepth) {
-    int count = clamp(m_DirectionalCascadeCount, 1, 4);
+    int count = clamp(DIRECTIONAL_CASCADE_COUNT, 1, 4);
     float lastSplit = m_DirectionalShadowSplits.x;
     if (count == 2) lastSplit = m_DirectionalShadowSplits.y;
     if (count == 3) lastSplit = m_DirectionalShadowSplits.z;

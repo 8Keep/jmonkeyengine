@@ -236,6 +236,8 @@ MaterialDef PBR Lighting {
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
             HORIZON_FADE: HorizonFade
             DIRECTIONAL_VISIBILITY : UseDirectionalVisibility
+            DIRECTIONAL_CASCADE_COUNT : DirectionalCascadeCount
+            DIRECTIONAL_SHADOW_FILTER_MODE : DirectionalShadowFilterMode
             DIRECTIONAL_HARDWARE_SHADOWS : DirectionalHardwareShadows
             EXPOSUREMAP : SunLightExposureMap
             USE_VERTEX_COLORS_AS_SUN_INTENSITY : UseVertexColorsAsSunIntensity
