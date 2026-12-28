@@ -950,12 +950,18 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         RenderState finalRenderState;
         if (renderManager.getForcedRenderState() != null) {
             finalRenderState = mergedRenderState.copyFrom(renderManager.getForcedRenderState());
-        } else if (techniqueDef.getRenderState() != null) {
-            finalRenderState = mergedRenderState.copyFrom(RenderState.DEFAULT);
-            finalRenderState = techniqueDef.getRenderState().copyMergedTo(additionalState, finalRenderState);
         } else {
-            finalRenderState = mergedRenderState.copyFrom(RenderState.DEFAULT);
-            finalRenderState = RenderState.DEFAULT.copyMergedTo(additionalState, finalRenderState);
+            RenderState baseState = techniqueDef.getRenderState();
+            if (baseState == null) {
+                baseState = RenderState.DEFAULT;
+            }
+            finalRenderState = baseState;
+            // With no overrides the standard merge returns its base state unchanged.
+            // A custom RenderState can override copyMergedTo and inspect the target.
+            if (additionalState != null || baseState.getClass() != RenderState.class) {
+                mergedRenderState.copyFrom(RenderState.DEFAULT);
+                finalRenderState = baseState.copyMergedTo(additionalState, mergedRenderState);
+            }
         }
         // test if the face cull mode should be flipped before render
         if (finalRenderState.isFaceCullFlippable() && isNormalsBackward(geometry.getWorldScale())) {

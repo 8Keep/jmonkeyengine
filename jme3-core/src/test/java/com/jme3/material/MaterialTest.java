@@ -50,6 +50,8 @@ import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -161,6 +163,55 @@ public class MaterialTest {
         material.selectTechnique("PostShadow", renderManager);
 
         checkRequiredCaps(Caps.GLSL100);
+    }
+
+    @Test
+    public void testLiveRenderStateAndMirroredCulling() {
+        class RecordingRenderer extends NullRenderer {
+            RenderState applied;
+
+            @Override
+            public EnumSet<Caps> getCaps() {
+                return myCaps;
+            }
+
+            @Override
+            public void applyRenderState(RenderState state) {
+                applied = state;
+            }
+        }
+        RecordingRenderer renderer = new RecordingRenderer();
+        RenderManager manager = new RenderManager(renderer);
+        supportGlsl(100);
+        material("Common/MatDefs/Misc/Unshaded.j3md");
+        material.selectTechnique(TechniqueDef.DEFAULT_TECHNIQUE_NAME, manager);
+        TechniqueDef def = material.getActiveTechnique().getDef();
+        def.setRenderState(null);
+        material.render(geometry, manager);
+        assertSame(RenderState.DEFAULT, renderer.applied);
+
+        RenderState base = new RenderState();
+        def.setRenderState(base);
+        base.setFaceCullMode(RenderState.FaceCullMode.Front);
+        material.render(geometry, manager);
+        assertSame(base, renderer.applied);
+
+        geometry.setLocalScale(-1, 1, 1);
+        material.render(geometry, manager);
+        assertEquals(RenderState.FaceCullMode.Back, renderer.applied.getFaceCullMode());
+        assertEquals(RenderState.FaceCullMode.Front, base.getFaceCullMode());
+        base.setFaceCullMode(RenderState.FaceCullMode.Back);
+        material.render(geometry, manager);
+        assertEquals(RenderState.FaceCullMode.Front, renderer.applied.getFaceCullMode());
+
+        geometry.setLocalScale(1);
+        material.getAdditionalRenderState().setDepthWrite(false);
+        material.render(geometry, manager);
+        assertFalse(renderer.applied.isDepthWrite());
+        assertEquals(RenderState.FaceCullMode.Back, renderer.applied.getFaceCullMode());
+        manager.setForcedRenderState(new RenderState());
+        material.render(geometry, manager);
+        assertTrue(renderer.applied.isDepthWrite());
     }
 
     private void checkRequiredCaps(Caps... caps) {
