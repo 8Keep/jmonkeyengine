@@ -62,4 +62,48 @@ public class Matrix4fTest {
             assertEquals(first,first.clone());
         }
     }
+
+    @Test
+    public void multiplySupportsOverlappingInputsAndOutput() {
+        Matrix4f left = new Matrix4f(1, 2, -3, 4,
+                                    -5, 6, 7, -8,
+                                     9, -10, 11, 12,
+                                     13, 14, -15, 16);
+        Matrix4f right = new Matrix4f(-4, 5, 6, 7,
+                                       8, -9, 10, 11,
+                                       12, 13, -14, 15,
+                                       16, 17, 18, -19);
+        Matrix4f expected = referenceProduct(left, right);
+        assertEquals(expected, left.mult(right));
+
+        Matrix4f output = new Matrix4f();
+        assertSame(output, left.mult(right, output));
+        assertEquals(expected, output);
+
+        Matrix4f leftCopy = left.clone();
+        assertSame(leftCopy, leftCopy.multLocal(right));
+        assertEquals(expected, leftCopy);
+
+        Matrix4f rightCopy = right.clone();
+        assertSame(rightCopy, left.mult(rightCopy, rightCopy));
+        assertEquals(expected, rightCopy);
+
+        Matrix4f square = referenceProduct(left, left);
+        left.multLocal(left);
+        assertEquals(square, left);
+    }
+
+    private static Matrix4f referenceProduct(Matrix4f left, Matrix4f right) {
+        Matrix4f product = new Matrix4f();
+        for (int row = 0; row < 4; row++) {
+            for (int column = 0; column < 4; column++) {
+                float sum = 0f;
+                for (int k = 0; k < 4; k++) {
+                    sum += left.get(row, k) * right.get(k, column);
+                }
+                product.set(row, column, sum);
+            }
+        }
+        return product;
+    }
 }
