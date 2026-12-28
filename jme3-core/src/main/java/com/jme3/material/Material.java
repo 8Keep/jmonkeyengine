@@ -508,8 +508,9 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * Check if setting the parameter given the type and name is allowed.
      * @param type The type that the "set" function is designed to set
      * @param name The name of the parameter
+     * @return the corresponding parameter in the material definition
      */
-    private void checkSetParam(VarType type, String name) {
+    private MatParam checkSetParam(VarType type, String name) {
         MatParam paramDef = def.getMaterialParam(name);
         if (paramDef == null) {
             throw new IllegalArgumentException("Material parameter is not defined: " + name);
@@ -518,6 +519,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             logger.log(Level.WARNING, "Material parameter being set: {0} with "
                     + "type {1} doesn''t match definition types {2}", new Object[]{name, type.name(), paramDef.getVarType()});
         }
+        return paramDef;
     }
 
     /**
@@ -528,14 +530,16 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
      * @param value the value of the parameter
      */
     public void setParam(String name, VarType type, Object value) {
-        checkSetParam(type, name);
+        MatParam paramDef = checkSetParam(type, name);
 
         if (type.isTextureType()) {
             setTextureParam(name, type, (Texture)value);
         } else {
             MatParam val = getParam(name);
             if (val == null) {
-                paramValues.put(name, new MatParam(type, name, value));
+                val = new MatParam(type, name, value);
+                val.definitionIndex = paramDef.definitionIndex;
+                paramValues.put(name, val);
             } else {
                 val.setValue(value);
             }
@@ -595,7 +599,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             throw new IllegalArgumentException();
         }
 
-        checkSetParam(type, name);
+        MatParam paramDef = checkSetParam(type, name);
         MatParamTexture param = getTextureParam(name);
 
         checkTextureParamColorSpace(name, value);
@@ -603,6 +607,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
 
         if (param == null) {
             param = new MatParamTexture(type, name, value, colorSpace);
+            param.definitionIndex = paramDef.definitionIndex;
             paramValues.put(name, param);
         } else {
             param.setTextureValue(value);
@@ -863,10 +868,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                 continue;
             }
 
-            Uniform uniform = shader.getUniform(override.getPrefixedName());
+            Uniform uniform = shader.getMaterialUniform(override.getPrefixedName(), paramDef.definitionIndex);
 
             if (override.getValue() != null) {
-                updateShaderMaterialParameter(renderer, type, shader, override, bindUnits, true, uniform);
+                updateShaderMaterialParameter(renderer, type, shader, override, bindUnits, uniform);
             } else {
                 uniform.clearValue();
             }
@@ -874,7 +879,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
     }
 
     private void updateShaderMaterialParameter(Renderer renderer, VarType type, Shader shader, MatParam param, BindUnits unit,
-            boolean override, Uniform uniform) {
+            Uniform uniform) {
         if (type == VarType.UniformBufferObject || type == VarType.ShaderStorageBufferObject) {
             ShaderBufferBlock bufferBlock = shader.getBufferBlock(param.getPrefixedName());
             BufferObject bufferObject = (BufferObject) param.getValue();
@@ -892,10 +897,11 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
             unit.bufferUnit++;
         } else {
             if (uniform == null) {
-                uniform = shader.getUniform(param.getPrefixedName());
+                uniform = shader.getMaterialUniform(param.getPrefixedName(), param.definitionIndex);
+                if (uniform.isSetByCurrentMaterial()) {
+                    return;
+                }
             }
-            if (!override && uniform.isSetByCurrentMaterial())
-                return;
 
             if (type.isTextureType() || type.isImageType()) {
                 try {
@@ -933,7 +939,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         for (int i = 0; i < paramValues.size(); i++) {
             MatParam param = paramValues.getValue(i);
             VarType type = param.getVarType();
-            updateShaderMaterialParameter(renderer, type, shader, param, bindUnits, false, null);
+            updateShaderMaterialParameter(renderer, type, shader, param, bindUnits, null);
         }
 
         // TODO: HACKY HACK remove this when texture unit is handled by the uniform.
@@ -1007,20 +1013,10 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         renderManager.getRenderer().setShader(shader);
     }
 
-    private void clearUniformsSetByCurrent(Shader shader) {
-        ListMap<String, Uniform> uniforms = shader.getUniformMap();
-        int size = uniforms.size();
-        for (int i = 0; i < size; i++) {
-            Uniform u = uniforms.getValue(i);
-            u.clearSetByCurrentMaterial();
-        }
-    }
-
     private void resetUniformsNotSetByCurrent(Shader shader) {
-        ListMap<String, Uniform> uniforms = shader.getUniformMap();
-        int size = uniforms.size();
+        int size = shader.getUniformCount();
         for (int i = 0; i < size; i++) {
-            Uniform u = uniforms.getValue(i);
+            Uniform u = shader.getUniform(i);
             if (!u.isSetByCurrentMaterial()) {
                 if (u.getName().charAt(0) != 'g') {
                     // Don't reset world globals!
@@ -1113,7 +1109,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
         Shader shader = technique.makeCurrent(renderManager, overrides, renderManager.getForcedMatParams(), lights, rendererCaps);
         
         // Begin tracking which uniforms were changed by material.
-        clearUniformsSetByCurrent(shader);
+        shader.clearUniformsSetByCurrentFlag();
         
         // Set uniform bindings
         renderManager.updateUniformBindings(shader);
@@ -1237,7 +1233,7 @@ public class Material implements CloneableSmartAsset, Cloneable, Savable {
                 logger.log(Level.WARNING, "The material parameter is not defined: {0}. Ignoring..",
                                           param.getName());
             } else {
-                checkSetParam(param.getVarType(), param.getName());
+                param.definitionIndex = checkSetParam(param.getVarType(), param.getName()).definitionIndex;
                 paramValues.put(param.getName(), param);
             }
         }

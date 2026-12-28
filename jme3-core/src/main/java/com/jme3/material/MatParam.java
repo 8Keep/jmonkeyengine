@@ -63,6 +63,8 @@ public class MatParam implements Savable, Cloneable {
     protected String name;
     protected String prefixedName;
     protected Object value;
+    // A name-checked hint into the shader's material uniform cache.
+    int definitionIndex = -1;
     protected boolean typeCheck = true;
 
     /**

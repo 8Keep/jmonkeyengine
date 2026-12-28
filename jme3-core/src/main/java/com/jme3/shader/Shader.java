@@ -36,6 +36,7 @@ import com.jme3.scene.VertexBuffer;
 import com.jme3.util.ListMap;
 import com.jme3.util.NativeObject;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 
 public final class Shader extends NativeObject {
@@ -51,6 +52,14 @@ public final class Shader extends NativeObject {
      * Maps uniform name to the uniform variable.
      */
     private final ListMap<String, Uniform> uniforms;
+
+    // Each MaterialDef supplies dense indices. Check the name as different
+    // definitions can share a shader and use the same index for different names.
+    private static final String[] NO_NAMES = {};
+    private static final Uniform[] NO_UNIFORMS = {};
+    private String[] parameterNames = NO_NAMES;
+    private Uniform[] parameterUniforms = NO_UNIFORMS;
+    private boolean uniformMapExposed;
 
     /**
      * Maps storage block name to the buffer block variables.
@@ -326,8 +335,44 @@ public final class Shader extends NativeObject {
         return block;
     }
 
+    /**
+     * Looks up a material uniform using its index in a material definition as
+     * a hint. The name determines the result even when definitions share a shader.
+     *
+     * @param name the prefixed uniform name
+     * @param position the zero-based definition index, or -1 if unknown
+     * @return the uniform bound to the name
+     */
+    public Uniform getMaterialUniform(String name, int position) {
+        if (uniformMapExposed || position < 0) {
+            return getUniform(name);
+        }
+        if (position >= parameterNames.length) {
+            // A large definition may use just a few of its parameters in this shader.
+            if (position >= Math.max(64L, 4L * uniforms.size())) {
+                return getUniform(name);
+            }
+            growParameterCache(position);
+        } else if (name.equals(parameterNames[position])) {
+            return parameterUniforms[position];
+        }
+        Uniform uniform = getUniform(name);
+        parameterNames[position] = name;
+        parameterUniforms[position] = uniform;
+        return uniform;
+    }
+
+    private void growParameterCache(int position) {
+        int capacity = Math.max(position + 1, Math.max(8, parameterNames.length * 2));
+        parameterNames = Arrays.copyOf(parameterNames, capacity);
+        parameterUniforms = Arrays.copyOf(parameterUniforms, capacity);
+    }
+
     public void removeUniform(String name){
-        uniforms.remove(name);
+        if (uniforms.remove(name) != null) {
+            parameterNames = NO_NAMES;
+            parameterUniforms = NO_UNIFORMS;
+        }
     }
 
     /**
@@ -356,7 +401,27 @@ public final class Shader extends NativeObject {
         return attrib;
     }
 
+    /** @return the number of uniforms registered on this shader */
+    public int getUniformCount() {
+        return uniforms.size();
+    }
+
+    /**
+     * Accesses a uniform in registration order.
+     *
+     * @param index the index from zero (inclusive) to {@link #getUniformCount()} (exclusive)
+     * @return the registered uniform
+     */
+    public Uniform getUniform(int index) {
+        return uniforms.getValue(index);
+    }
+
+    /** @return the live, mutable uniform map */
     public ListMap<String, Uniform> getUniformMap(){
+        // Callers may retain the map and replace entries through any of its views.
+        uniformMapExposed = true;
+        parameterNames = NO_NAMES;
+        parameterUniforms = NO_UNIFORMS;
         return uniforms;
     }
 

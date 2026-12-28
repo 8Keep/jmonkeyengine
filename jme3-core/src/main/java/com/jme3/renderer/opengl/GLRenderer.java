@@ -1955,9 +1955,8 @@ public final class GLRenderer implements Renderer {
     }
 
     protected void updateShaderUniforms(Shader shader) {
-        ListMap<String, Uniform> uniforms = shader.getUniformMap();
-        for (int i = 0; i < uniforms.size(); i++) {
-            Uniform uniform = uniforms.getValue(i);
+        for (int i = 0; i < shader.getUniformCount(); i++) {
+            Uniform uniform = shader.getUniform(i);
             if (uniform.isUpdateNeeded()) {
                 updateUniform(shader, uniform);
             }
@@ -1977,9 +1976,8 @@ public final class GLRenderer implements Renderer {
     }
 
     protected void resetUniformLocations(Shader shader) {
-        ListMap<String, Uniform> uniforms = shader.getUniformMap();
-        for (int i = 0; i < uniforms.size(); i++) {
-            Uniform uniform = uniforms.getValue(i);
+        for (int i = 0; i < shader.getUniformCount(); i++) {
+            Uniform uniform = shader.getUniform(i);
             uniform.reset(); // e.g check location again
         }
     }

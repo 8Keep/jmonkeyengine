@@ -35,6 +35,7 @@ import com.jme3.light.LightList;
 import com.jme3.material.Material.BindUnits;
 import com.jme3.material.TechniqueDef.LightMode;
 import com.jme3.material.logic.TechniqueDefLogic;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.Caps;
 import com.jme3.renderer.RenderManager;
 import com.jme3.scene.Geometry;
@@ -42,6 +43,7 @@ import com.jme3.scene.Mesh;
 import com.jme3.shader.DefineList;
 import com.jme3.shader.Shader;
 import com.jme3.shader.ShaderBufferBlock.BufferType;
+import com.jme3.shader.Uniform;
 import com.jme3.shader.VarType;
 import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.system.NullRenderer;
@@ -49,6 +51,7 @@ import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ColorSpace;
+import com.jme3.util.ListMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -136,6 +139,108 @@ class MaterialOverrideUniformLookupTest {
             assertTrue(f.shader.getUniformMap().containsKey("m_UniformBlock"));
             assertTrue(f.shader.getUniformMap().containsKey("m_StorageBlock"));
         }
+    }
+
+    @Test
+    void updatesSharedShadersAcrossMaterialsAndTechniques() {
+        Fixture f = new Fixture();
+        MaterialDef def = f.material.getMaterialDef();
+        def.addMaterialParam(VarType.Vector3, "Direction", null);
+        Shader otherShader = new Shader();
+        TechniqueDef otherTechnique = new TechniqueDef("Other", 2);
+        otherTechnique.setLogic(new NoopLogic(otherShader));
+        def.addTechniqueDef(otherTechnique);
+
+        Vector3f direction = new Vector3f(1, 2, 3);
+        f.material.setVector3("Direction", direction);
+        f.material.setFloat("Value", 1f);
+        Material otherMaterial = new Material(def);
+        // Draw the shared shader with a different set and order of parameters.
+        otherMaterial.setFloat("Value", 2f);
+        otherMaterial.setFloat("Untouched", 3f);
+
+        f.render();
+        Uniform firstDirection = f.shader.getUniform("m_Direction");
+        assertEquals(direction, firstDirection.getValue());
+        otherMaterial.render(f.geometry, f.lights, f.manager);
+        assertEquals(2f, f.shader.getUniform("m_Value").getValue());
+        assertEquals(Vector3f.ZERO, firstDirection.getValue());
+
+        direction.x = 4f;
+        f.render();
+        assertEquals(direction, firstDirection.getValue());
+        assertEquals(1f, f.shader.getUniform("m_Value").getValue());
+        assertEquals(0f, f.shader.getUniform("m_Untouched").getValue());
+
+        f.material.selectTechnique("Other", f.manager);
+        MatParamOverride forced = new MatParamOverride(VarType.Float, "Value", 9f);
+        f.manager.addForcedMatParam(forced);
+        f.render();
+        assertEquals(9f, otherShader.getUniform("m_Value").getValue());
+        assertEquals(1f, f.shader.getUniform("m_Value").getValue());
+        f.manager.getForcedMatParams().clear();
+        f.render();
+        assertEquals(1f, otherShader.getUniform("m_Value").getValue());
+
+        f.material.selectTechnique(TechniqueDef.DEFAULT_TECHNIQUE_NAME, f.manager);
+        f.shader.resetLocations();
+        f.material.clearParam("Direction");
+        f.material.setFloat("Value", 8f);
+        f.render();
+        assertEquals(8f, f.shader.getUniform("m_Value").getValue());
+        assertEquals(Vector3f.ZERO, firstDirection.getValue());
+        assertEquals(1f, otherShader.getUniform("m_Value").getValue());
+    }
+
+    @Test
+    void resolvesCollidingDefinitionIndicesByName() {
+        Fixture f = new Fixture();
+        f.material.setFloat("Value", 1f);
+        MaterialDef otherDef = new MaterialDef(null, "other");
+        otherDef.addMaterialParam(VarType.Float, "Other", null);
+        TechniqueDef otherTechnique = new TechniqueDef(TechniqueDef.DEFAULT_TECHNIQUE_NAME, 1);
+        otherTechnique.setLogic(new NoopLogic(f.shader));
+        otherDef.addTechniqueDef(otherTechnique);
+        Material other = new Material(otherDef);
+        other.setFloat("Other", 2f);
+
+        f.render();
+        other.render(f.geometry, f.lights, f.manager);
+        assertEquals(2f, f.shader.getUniform("m_Other").getValue());
+        assertEquals(0f, f.shader.getUniform("m_Value").getValue());
+        f.render();
+        assertEquals(0f, f.shader.getUniform("m_Other").getValue());
+        assertEquals(1f, f.shader.getUniform("m_Value").getValue());
+
+        // Applications can also install parameters directly, without an index.
+        f.material.getParamsMap().put("Value", new MatParam(VarType.Float, "Value", 3f));
+        f.render();
+        assertEquals(3f, f.shader.getUniform("m_Value").getValue());
+    }
+
+    @Test
+    void rebindsAfterUniformRemovalAndRetainedMapEdits() {
+        Fixture f = new Fixture();
+        f.material.setFloat("Value", 1f);
+        f.render();
+        Uniform removed = f.shader.getUniform("m_Value");
+        f.shader.removeUniform("m_Value");
+        f.material.setFloat("Value", 2f);
+        f.render();
+        Uniform current = f.shader.getUniform("m_Value");
+        assertNotSame(removed, current);
+        assertEquals(1f, removed.getValue());
+        assertEquals(2f, current.getValue());
+
+        ListMap<String, Uniform> exposed = f.shader.getUniformMap();
+        f.render();
+        Uniform replacement = new Uniform();
+        replacement.setName("m_Value");
+        exposed.put("m_Value", replacement);
+        f.material.setFloat("Value", 3f);
+        f.render();
+        assertEquals(2f, current.getValue());
+        assertEquals(3f, replacement.getValue());
     }
 
     private static class Fixture {

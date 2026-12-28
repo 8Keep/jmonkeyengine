@@ -121,7 +121,7 @@ public class MaterialDef{
      * @param value Default value of the parameter
      */
     public void addMaterialParam(VarType type, String name, Object value) {
-        matParams.put(name, new MatParam(type, name, value));
+        registerParam(new MatParam(type, name, value));
     }
     
     /**
@@ -134,7 +134,13 @@ public class MaterialDef{
      * @see ColorSpace
      */
     public void addMaterialParamTexture(VarType type, String name, ColorSpace colorSpace,Texture value) {
-        matParams.put(name, new MatParamTexture(type, name, value, colorSpace));
+        registerParam(new MatParamTexture(type, name, value, colorSpace));
+    }
+
+    private void registerParam(MatParam param) {
+        int nextIndex = matParams.size();
+        MatParam previous = matParams.put(param.getName(), param);
+        param.definitionIndex = previous == null ? nextIndex : previous.definitionIndex;
     }
     
     /**
